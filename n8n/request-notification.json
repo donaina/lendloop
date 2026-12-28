@@ -351,7 +351,7 @@
       "notesInFlow": true,
       "parameters": {
         "errorType": "errorObject",
-        "errorObject": "={{ JSON.stringify({ message: $prevNode.name + ' failed', loanId: $('Check signature').first().json.request.loanId, step: $prevNode.name, reason: String($json.error?.message ?? $json.error ?? 'no message') }) }}"
+        "errorObject": "={{ JSON.stringify({ message: $prevNode.name + ' failed', loanId: $('Check signature').first().json.request.loanId, step: $prevNode.name, reason: String($json.error?.message ?? $json.error ?? $json.result ?? 'no message') }) }}"
       }
     },
     {
