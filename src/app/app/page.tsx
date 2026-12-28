@@ -1,5 +1,5 @@
-import { Welcome } from "@/components/welcome";
+import { redirect } from "next/navigation";
 
 export default function AppPage() {
-  return <Welcome />;
+  redirect("/app/tools");
 }
