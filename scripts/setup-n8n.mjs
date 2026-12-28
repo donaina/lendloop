@@ -102,6 +102,9 @@ const credentials = [
 const workflow = WORKFLOWS.map((name) =>
   JSON.parse(readFileSync(`n8n/${name}.json`, "utf8")),
 );
+// A new n8n creates its database and encryption key the first time the server
+// starts, and the import needs both.
+compose(["up", "-d", "--wait", "n8n"]);
 compose(["stop", "n8n"]);
 const output = compose(
   [
