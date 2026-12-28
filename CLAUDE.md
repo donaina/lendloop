@@ -50,7 +50,7 @@ Helpers: `requireUser(ctx)` (Clerk identity -> users row, or throw) and `require
 | tools.listMine (query) | signed-in | only tools where ownerId is the caller |
 | tools.create | signed-in | ownerId from identity |
 | tools.update / tools.remove | owner (remove: or admin) | ownership or admin |
-| loans.request | signed-in, not owner | tool not removed, valid dates (not in the past), no overlap |
+| loans.request | signed-in, not owner | tool not removed, valid dates (not in the past), no overlap, no pending request of their own for the same days |
 | loans.approve / loans.decline | tool owner | status is "requested"; approve also rechecks overlap and rejects dates that have passed |
 | loans.markPickedUp | tool owner | status is "approved", startDate reached, endDate not passed, tool is "available" |
 | loans.markReturned | tool owner | status is "active" |
@@ -59,6 +59,7 @@ Helpers: `requireUser(ctx)` (Clerk identity -> users row, or throw) and `require
 | loans.listIncoming (query) | signed-in | only loans where ownerId is the caller; borrower first name only, no email |
 | loans.activity (query) | loan's borrower or owner | "done" and "failed" events: kind and time only, no raw error detail |
 | admin.listAllLoans / admin.setTrustedLender | admin | requireAdmin |
+| outbox.listDead / outbox.requeue (internal) | CLI or dashboard only | not callable from the client; only dead rows can be requeued |
 | HTTP /n8n/overdue, /n8n/claim, /n8n/reminder-status, /n8n/event | n8n | HMAC + timestamp, no user session |
 
 Validate all args with `v` validators. Return generic errors that don't reveal whether a record exists. Throw them as `ConvexError`, because production Convex hides ordinary error messages from the client.
@@ -70,6 +71,8 @@ Signature header: `X-LendLoop-Signature: t=<unix seconds>,v1=<hex HMAC-SHA256 of
 - Secret A (`N8N_OUTBOUND_SECRET`): Convex -> n8n.
 - Secret B (`N8N_INBOUND_SECRET`): n8n -> Convex.
 
+The key alone tells Convex the loan and the kind of event, so `/n8n/claim` and `/n8n/event` take only `{ "key" }`.
+
 Claim before send: n8n POSTs the key to `/n8n/claim`, and Convex answers from one atomic mutation:
 - "claimed": the key is new, or an earlier claim is over 10 minutes old and not done. Send, then post back to mark it "done".
 - "done": already sent. Skip and return success.
@@ -77,7 +80,9 @@ Claim before send: n8n POSTs the key to `/n8n/claim`, and Convex answers from on
 
 A crash between sending and marking "done" can still cause one duplicate after the claim expires. Accept this and say so in the README.
 
-Workflows (exported to `/n8n/*.json`, credentials stripped):
+The sender schedules its next retry before each attempt, because Convex never reruns an action that dies.
+
+Workflows (exported to `/n8n/*.json`, credentials stripped; `npm run n8n:setup` installs them). All calls to Convex go through one sub-workflow, `signed-convex-call.json`. Emails go to Mailpit, a local mail catcher:
 1. **Request notification**: loan mutation writes a `webhookOutbox` row in the same transaction; a scheduled action signs and POSTs it, backoff 1/5/25/125 min between attempts, "dead" after 5 attempts. n8n verifies, claims `request_notified:<loanId>`, sends a mock notification (log/Discord/email), then posts to `/n8n/event`. It responds with success only once the event is recorded.
 2. **Overdue reminders** (daily schedule): signed GET `/n8n/overdue` returns only loanId, borrower first name, borrower email, tool name, due date. For each loan, claim `reminder:<loanId>:<YYYY-MM-DD>` (UTC run date), send the reminder, then POST to `/n8n/reminder-status` to mark it "done".
 3. **Error workflow**: set on both flows; logs workflow, node and execution id, alerts the mock channel, posts a "failed" event to Convex (key `failed:<executionId>`, `loanId` if known). It does not run for manual executions, so test it with active workflows.
