@@ -9,6 +9,8 @@ const messages = {
   INVALID_INPUT: "Check the details: a required field is empty or too long.",
   INVALID_DATES: "Choose a start date from today on, and an end date after it.",
   DATES_TAKEN: "Those dates overlap a loan that's already approved.",
+  ALREADY_REQUESTED:
+    "You've already asked for this tool on some of those dates.",
   DATES_PASSED: "The dates for this loan have already passed.",
   OWN_TOOL: "This is your own tool, so you can't borrow it.",
   STATUS_CHANGED: "This loan has moved on, so that step no longer applies.",

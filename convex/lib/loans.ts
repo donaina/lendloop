@@ -76,3 +76,20 @@ export async function assertDatesFree(
   });
   if (taken) throw appError("DATES_TAKEN");
 }
+
+/** One pending request per person for the same days, so owners aren't spammed. */
+export async function assertNotRequested(
+  ctx: Pick<QueryCtx, "db">,
+  toolId: Id<"tools">,
+  borrowerId: Id<"users">,
+  range: DateRange,
+) {
+  const pending = await loansWithStatus(ctx, toolId, "requested");
+  if (
+    pending.some(
+      (loan) => loan.borrowerId === borrowerId && rangesOverlap(range, loan),
+    )
+  ) {
+    throw appError("ALREADY_REQUESTED");
+  }
+}

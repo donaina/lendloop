@@ -1,6 +1,19 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api, internal } from "./_generated/api";
-import { addTool, drill, getLoan, getTool, setup, signIn } from "./test.helpers";
+import {
+  addTool,
+  drill,
+  freezeTime,
+  getLoan,
+  getTool,
+  setup,
+  signIn,
+} from "./test.helpers";
+
+beforeEach(() => freezeTime("2027-03-01"));
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 const future = { startDate: "2099-01-10", endDate: "2099-01-12" };
 
