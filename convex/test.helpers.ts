@@ -1,4 +1,5 @@
 import { convexTest } from "convex-test";
+import { vi } from "vitest";
 import { api } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import schema from "./schema";
@@ -35,3 +36,21 @@ export const getTool = (t: TestBackend, id: Id<"tools">) =>
   t.run((ctx) => ctx.db.get("tools", id));
 export const getLoan = (t: TestBackend, id: Id<"loans">) =>
   t.run((ctx) => ctx.db.get("loans", id));
+
+/**
+ * Fixes the date and holds scheduled functions, so a loan request doesn't try
+ * to reach n8n. Pair with vi.useRealTimers().
+ */
+export function freezeTime(day: string) {
+  vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
+  vi.setSystemTime(new Date(`${day}T12:00:00Z`));
+}
+
+export const testSecrets = { outbound: "outbound-test", inbound: "inbound-test" };
+export const testWebhookUrl = "http://n8n.test/webhook/lendloop-request";
+
+export function stubIntegrationEnv() {
+  vi.stubEnv("N8N_REQUEST_WEBHOOK_URL", testWebhookUrl);
+  vi.stubEnv("N8N_OUTBOUND_SECRET", testSecrets.outbound);
+  vi.stubEnv("N8N_INBOUND_SECRET", testSecrets.inbound);
+}

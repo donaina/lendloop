@@ -1,0 +1,517 @@
+{
+  "id": "lendloopRequestNotice",
+  "name": "LendLoop: Request notification",
+  "nodes": [
+    {
+      "id": "00000001-0000-4000-8000-100000000000",
+      "name": "Loan requested",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "b3a7c1de-52f4-4f0e-9a51-6f1f0c1de001",
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "lendloop-request",
+        "responseMode": "responseNode",
+        "options": {
+          "rawBody": true
+        }
+      }
+    },
+    {
+      "id": "00000002-0000-4000-8000-100000000000",
+      "name": "Read raw request",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        0
+      ],
+      "parameters": {
+        "jsCode": "// Signatures cover the exact bytes sent, so use the raw body, not parsed JSON.\nconst body = (await this.helpers.getBinaryDataBuffer(0, 'data')).toString('utf8');\nconst header = $input.first().json.headers['x-lendloop-signature'] ?? '';\nconst [, timestamp = '', signature = ''] =\n  /^t=(\\d{1,12}),v1=([0-9a-f]{64})$/.exec(header) ?? [];\n\nreturn [{\n  json: {\n    body,\n    timestamp,\n    signature,\n    signedText: `${timestamp}.POST./webhook/lendloop-request.${body}`,\n  },\n}];"
+      }
+    },
+    {
+      "id": "00000003-0000-4000-8000-100000000000",
+      "name": "Compute signature",
+      "type": "n8n-nodes-base.crypto",
+      "typeVersion": 2,
+      "position": [
+        440,
+        0
+      ],
+      "parameters": {
+        "action": "hmac",
+        "type": "SHA256",
+        "value": "={{ $json.signedText }}",
+        "dataPropertyName": "expected",
+        "encoding": "hex"
+      },
+      "credentials": {
+        "crypto": {
+          "id": "lendloopOutbound",
+          "name": "LendLoop outbound secret (Convex to n8n)"
+        }
+      }
+    },
+    {
+      "id": "00000004-0000-4000-8000-100000000000",
+      "name": "Check signature",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        660,
+        0
+      ],
+      "parameters": {
+        "jsCode": "const { body, timestamp, signature, expected } = $input.first().json;\n\n// Compares every character, so timing says nothing about where they differ.\nlet difference = signature.length ^ expected.length;\nfor (let i = 0; i < expected.length; i++) {\n  difference |= signature.charCodeAt(i) ^ expected.charCodeAt(i);\n}\nconst age = Math.abs(Date.now() / 1000 - Number(timestamp));\nif (difference !== 0 || age > 300) return [{ json: { trusted: false } }];\n\n// Only parse the body once it is known to come from Convex.\nconst request = JSON.parse(body);\nreturn [{\n  json: { trusted: true, key: `request_notified:${request.loanId}`, request },\n}];"
+      }
+    },
+    {
+      "id": "00000005-0000-4000-8000-100000000000",
+      "name": "Trusted?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        880,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "trusted",
+              "leftValue": "={{ $json.trusted }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "00000006-0000-4000-8000-100000000000",
+      "name": "Reject",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.4,
+      "position": [
+        1100,
+        200
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "{\"result\":\"unauthorized\"}",
+        "options": {
+          "responseCode": 401
+        }
+      }
+    },
+    {
+      "id": "00000007-0000-4000-8000-100000000000",
+      "name": "Claim",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [
+        1100,
+        0
+      ],
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "lendloopSignedCall"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "method": "POST",
+            "path": "/n8n/claim",
+            "body": "={{ JSON.stringify({ key: $('Check signature').item.json.key }) }}"
+          },
+          "matchingColumns": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": true,
+          "schema": [
+            {
+              "id": "method",
+              "displayName": "method",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "path",
+              "displayName": "path",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "body",
+              "displayName": "body",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            }
+          ]
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      }
+    },
+    {
+      "id": "00000008-0000-4000-8000-100000000000",
+      "name": "Claim result",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        1320,
+        0
+      ],
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "id": "claimed",
+                    "leftValue": "={{ $json.result }}",
+                    "rightValue": "claimed",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ]
+              },
+              "renameOutput": true,
+              "outputKey": "claimed"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "id": "done",
+                    "leftValue": "={{ $json.result }}",
+                    "rightValue": "done",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ]
+              },
+              "renameOutput": true,
+              "outputKey": "done"
+            }
+          ]
+        },
+        "options": {
+          "fallbackOutput": "extra",
+          "renameFallbackOutput": "in progress"
+        }
+      }
+    },
+    {
+      "id": "00000009-0000-4000-8000-100000000000",
+      "name": "Email the owner",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        1540,
+        -200
+      ],
+      "credentials": {
+        "smtp": {
+          "id": "lendloopMailpit0",
+          "name": "LendLoop mail (Mailpit)"
+        }
+      },
+      "parameters": {
+        "fromEmail": "LendLoop <notices@lendloop.test>",
+        "toEmail": "={{ $('Check signature').item.json.request.ownerEmail }}",
+        "subject": "={{ $('Check signature').item.json.request.borrowerFirstName }} would like to borrow your {{ $('Check signature').item.json.request.toolName }}",
+        "emailFormat": "text",
+        "text": "=Hi {{ $('Check signature').item.json.request.ownerFirstName }},\n\n{{ $('Check signature').item.json.request.borrowerFirstName }} would like to borrow your {{ $('Check signature').item.json.request.toolName }} from {{ $('Check signature').item.json.request.startDate }} to {{ $('Check signature').item.json.request.endDate }}.\n\nOpen Incoming in LendLoop to approve or decline.",
+        "options": {
+          "appendAttribution": false
+        }
+      }
+    },
+    {
+      "id": "00000010-0000-4000-8000-100000000000",
+      "name": "Record as sent",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [
+        1760,
+        -200
+      ],
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "lendloopSignedCall"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "method": "POST",
+            "path": "/n8n/event",
+            "body": "={{ JSON.stringify({ key: $('Check signature').item.json.key }) }}"
+          },
+          "matchingColumns": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": true,
+          "schema": [
+            {
+              "id": "method",
+              "displayName": "method",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "path",
+              "displayName": "path",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "body",
+              "displayName": "body",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            }
+          ]
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      }
+    },
+    {
+      "id": "00000011-0000-4000-8000-100000000000",
+      "name": "Sent",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.4,
+      "position": [
+        1980,
+        -200
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "{\"result\":\"sent\"}",
+        "options": {
+          "responseCode": 200
+        }
+      }
+    },
+    {
+      "id": "00000012-0000-4000-8000-100000000000",
+      "name": "Already sent",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.4,
+      "position": [
+        1540,
+        0
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "{\"result\":\"already_sent\"}",
+        "options": {
+          "responseCode": 200
+        }
+      }
+    },
+    {
+      "id": "00000013-0000-4000-8000-100000000000",
+      "name": "Try again later",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.4,
+      "position": [
+        1540,
+        200
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "{\"result\":\"in_progress\"}",
+        "options": {
+          "responseCode": 409
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Loan requested": {
+      "main": [
+        [
+          {
+            "node": "Read raw request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read raw request": {
+      "main": [
+        [
+          {
+            "node": "Compute signature",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Compute signature": {
+      "main": [
+        [
+          {
+            "node": "Check signature",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check signature": {
+      "main": [
+        [
+          {
+            "node": "Trusted?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Trusted?": {
+      "main": [
+        [
+          {
+            "node": "Claim",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Reject",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Claim": {
+      "main": [
+        [
+          {
+            "node": "Claim result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Claim result": {
+      "main": [
+        [
+          {
+            "node": "Email the owner",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Already sent",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Try again later",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Email the owner": {
+      "main": [
+        [
+          {
+            "node": "Record as sent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Record as sent": {
+      "main": [
+        [
+          {
+            "node": "Sent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "UTC"
+  },
+  "active": false
+}

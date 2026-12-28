@@ -17,30 +17,70 @@ Needs Node 22.12+ and Docker.
 
 2. In the [Clerk dashboard](https://dashboard.clerk.com), create an application, turn on the [Convex integration](https://dashboard.clerk.com/apps/setup/convex), and put both API keys in `.env.local`.
 
-3. Start Convex on your machine. If you have no deployment yet, choose a local one, because cloud Convex can't reach n8n on localhost:
+3. In `.env.local`, fill in `N8N_ENCRYPTION_KEY`, `N8N_OUTBOUND_SECRET` and `N8N_INBOUND_SECRET`. Use a different value from `openssl rand -hex 32` for each.
+
+4. Create a Convex deployment on your machine. Choose a local one, because cloud Convex can't reach n8n on localhost:
 
    ```bash
    npm run dev:convex
    ```
 
-   The first run stops and asks for the Clerk domain. In a second terminal, set it (and optionally your admin email), then start Convex again if it exited:
+   The first run stops because settings are missing. Set your Clerk domain, and optionally your admin email:
 
    ```bash
    npx convex env set CLERK_JWT_ISSUER_DOMAIN https://<name>.clerk.accounts.dev
+   ```
+
+   ```bash
    npx convex env set ADMIN_EMAILS you@example.com
    ```
 
-4. Put a key from `openssl rand -hex 32` in `N8N_ENCRYPTION_KEY`, then start n8n at http://localhost:5678:
+5. With Docker running, set up n8n. This copies the signing secrets to Convex and n8n, then imports and publishes the workflows:
 
    ```bash
-   npm run n8n
+   npm run n8n:setup
    ```
 
-5. Start the app at http://localhost:3000:
+   Run it again after changing a secret or a file in `n8n/`. It replaces edits made to those workflows in the n8n editor. To just start n8n later, use `npm run n8n`.
+
+6. Start Convex again and leave it running:
+
+   ```bash
+   npm run dev:convex
+   ```
+
+7. In a second terminal, start the app at http://localhost:3000:
 
    ```bash
    npm run dev
    ```
+
+| Where | What |
+| --- | --- |
+| http://localhost:3000 | LendLoop |
+| http://localhost:5678 | n8n. The first visit asks you to create a local owner account |
+| http://localhost:8025 | Mailpit, which catches every email n8n sends. Nothing leaves your machine |
+
+## How a loan request reaches the owner
+
+1. `loans.request` saves the loan and a `webhookOutbox` row in one transaction.
+2. A scheduled Convex action signs the row's payload and posts it to n8n.
+3. n8n checks the signature, then claims `request_notified:<loanId>` from Convex. Only one run can hold a claim.
+4. n8n emails the owner, tells Convex it's done, and only then answers with success.
+
+If any step fails, Convex tries again after 1, 5, 25 and 125 minutes. After five attempts the row is marked `dead`. To list dead rows and send one again:
+
+```bash
+npx convex run outbox:listDead
+```
+
+```bash
+npx convex run outbox:requeue '{"outboxId":"<id>"}'
+```
+
+**Known limit:** if n8n crashes after sending the email but before telling Convex, the owner can get one duplicate. The claim expires after 10 minutes, so a later attempt sends again. The alternative is risking no email at all.
+
+**Different Convex address:** the workflows call `http://host.docker.internal:3211`. To use a tunnel or another host, change `CONVEX_SITE_URL` in `n8n/signed-convex-call.json` and run the setup again.
 
 ## Checks
 

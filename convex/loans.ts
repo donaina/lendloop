@@ -9,7 +9,14 @@ import {
 import { requireUser } from "./lib/auth";
 import { isCalendarDay, todayUtc } from "./lib/dates";
 import { appError } from "./lib/errors";
-import { assertDatesFree, assertTransition, moveLoan } from "./lib/loans";
+import {
+  assertDatesFree,
+  assertNotRequested,
+  assertTransition,
+  moveLoan,
+} from "./lib/loans";
+import { firstName } from "./lib/names";
+import { queueRequestNotification } from "./lib/outbox";
 import { automationKind, loanStatus } from "./lib/validators";
 
 const LIST_LIMIT = 100;
@@ -71,7 +78,8 @@ export const request = mutation({
       throw appError("INVALID_DATES");
     }
     await assertDatesFree(ctx, toolId, { startDate, endDate });
-    return await ctx.db.insert("loans", {
+    await assertNotRequested(ctx, toolId, user._id, { startDate, endDate });
+    const loanId = await ctx.db.insert("loans", {
       toolId,
       ownerId: tool.ownerId,
       borrowerId: user._id,
@@ -79,6 +87,9 @@ export const request = mutation({
       endDate,
       status: "requested",
     });
+    const loan = (await ctx.db.get("loans", loanId))!;
+    await queueRequestNotification(ctx, loan, tool, user);
+    return loanId;
   },
 });
 
@@ -175,7 +186,7 @@ export const listIncoming = query({
         const borrower = await ctx.db.get("users", loan.borrowerId);
         return {
           ...(await summarise(ctx, loan)),
-          borrowerFirstName: borrower?.name.split(/\s+/)[0] ?? "A neighbour",
+          borrowerFirstName: firstName(borrower),
         };
       }),
     );

@@ -11,7 +11,8 @@
     "test:once": "vitest run",
     "typecheck": "next typegen && tsc --noEmit",
     "dev:convex": "convex dev",
-    "n8n": "docker compose --env-file .env.local up -d"
+    "n8n": "docker compose --env-file .env.local up -d",
+    "n8n:setup": "node scripts/setup-n8n.mjs"
   },
   "dependencies": {
     "@clerk/nextjs": "^7.15.3",

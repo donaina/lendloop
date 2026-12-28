@@ -4,6 +4,7 @@ import type { Id } from "./_generated/dataModel";
 import { canTransition } from "./lib/loans";
 import {
   addTool,
+  freezeTime,
   getLoan,
   getTool,
   type Person,
@@ -14,8 +15,7 @@ import {
 const setDay = (day: string) => vi.setSystemTime(new Date(`${day}T12:00:00Z`));
 
 beforeEach(() => {
-  vi.useFakeTimers({ toFake: ["Date"] });
-  setDay("2027-03-01");
+  freezeTime("2027-03-01");
 });
 afterEach(() => {
   vi.useRealTimers();
@@ -98,6 +98,21 @@ describe("loans.request", () => {
   it("rejects borrowing your own tool", async () => {
     const { ada, request } = await scene();
     await expect(request(ada)).rejects.toThrow("OWN_TOOL");
+  });
+
+  it("rejects a second pending request for the same days, by the same person", async () => {
+    const { ada, cat, ben, request } = await scene();
+    const first = await request();
+    const overlapping = { startDate: "2027-03-07", endDate: "2027-03-09" };
+    await expect(request(ben, overlapping)).rejects.toThrow(
+      "ALREADY_REQUESTED",
+    );
+    await expect(request(cat, overlapping)).resolves.toBeTruthy();
+    await expect(
+      request(ben, { startDate: "2027-03-08", endDate: "2027-03-09" }),
+    ).resolves.toBeTruthy();
+    await act(ada, "decline", first);
+    await expect(request()).resolves.toBeTruthy();
   });
 
   it("rejects a removed tool", async () => {
