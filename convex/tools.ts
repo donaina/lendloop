@@ -1,4 +1,4 @@
-import { type Infer, v } from "convex/values";
+import { type ObjectType, v } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel";
 import {
   mutation,
@@ -19,7 +19,7 @@ const toolFields = {
   condition: v.string(),
   description: v.string(),
 };
-const toolInput = v.object(toolFields);
+type ToolInput = ObjectType<typeof toolFields>;
 
 const ownTool = v.object({
   _id: v.id("tools"),
@@ -27,7 +27,7 @@ const ownTool = v.object({
   status: toolStatus,
 });
 
-function cleanInput(input: Infer<typeof toolInput>) {
+function cleanInput(input: ToolInput) {
   const name = input.name.trim();
   const condition = input.condition.trim();
   const description = input.description.trim();
