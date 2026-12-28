@@ -2,7 +2,21 @@
 
 A neighbourhood tool-lending board. Borrow what you need. Lend what you don't.
 
-Built with Next.js, Clerk, Convex and n8n. The full design is in [CLAUDE.md](CLAUDE.md).
+Neighbours list tools and ask to borrow them for certain dates. The owner approves, hands the tool over and marks it returned. n8n emails owners about new requests and reminds borrowers when a tool is overdue.
+
+Built with Next.js, Clerk, Convex and n8n.
+
+![The public page, with available tools hanging on a pegboard](docs/screenshots/home.jpg)
+
+| Tools | My requests |
+| --- | --- |
+| ![Tools with availability and Trusted Lender badges](docs/screenshots/tools.jpg) | ![Requests with their status and latest email](docs/screenshots/my-requests.jpg) |
+| **Incoming requests** | **Admin** |
+| ![Requests on your own tools, with approve and decline](docs/screenshots/incoming.jpg) | ![Lenders, listings and loans](docs/screenshots/admin.jpg) |
+
+The screenshots use sample data.
+
+**Contents:** [Local setup](#local-setup) | [Environment variables](#environment-variables) | [Architecture](#architecture) | [Security decisions](#security-decisions) | [What data goes where](#what-data-goes-where) | [Loan request emails](#how-a-loan-request-reaches-the-owner) | [Overdue reminders](#overdue-reminders) | [Failures](#when-a-workflow-fails) | [Testing](#testing) | [Known limits](#known-limits) | [Going to production](docs/production.md)
 
 ## Local setup
 
@@ -35,6 +49,12 @@ Needs Node 22.12+ and Docker.
    npx convex env set ADMIN_EMAILS you@example.com
    ```
 
+   An admin email takes effect the next time that person opens the app, and only if Clerk has verified it. Removing it later doesn't remove the role. To do that:
+
+   ```bash
+   npx convex run users:setRole '{"clerkId":"<id>","role":"user"}'
+   ```
+
 5. With Docker running, set up n8n. This copies the signing secrets to Convex and n8n, then imports and publishes the workflows:
 
    ```bash
@@ -62,6 +82,83 @@ Needs Node 22.12+ and Docker.
 | http://localhost:8025 | Mailpit, which catches every email n8n sends. Nothing leaves your machine |
 
 **Different Convex address:** the workflows call `http://host.docker.internal:3211`. To use a tunnel or another host, change `CONVEX_SITE_URL` in `n8n/signed-convex-call.json` and run the setup again.
+
+## Environment variables
+
+| Name | Where it's used | Secret | What it's for |
+| --- | --- | --- | --- |
+| `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` | Next.js | No | Identifies your Clerk app |
+| `CLERK_SECRET_KEY` | Next.js server | Yes | Lets the server check Clerk sessions |
+| `CONVEX_DEPLOYMENT` | Convex CLI | No | Which deployment to use. Written by `convex dev` |
+| `NEXT_PUBLIC_CONVEX_URL` | Next.js | No | Convex address. Written by `convex dev` |
+| `NEXT_PUBLIC_CONVEX_SITE_URL` | Next.js | No | Convex HTTP endpoints. Written by `convex dev` |
+| `N8N_ENCRYPTION_KEY` | n8n | Yes | Encrypts the credentials n8n stores |
+| `N8N_OUTBOUND_SECRET` | Convex, n8n | Yes | Signs calls from Convex to n8n |
+| `N8N_INBOUND_SECRET` | Convex, n8n | Yes | Signs calls from n8n to Convex |
+| `N8N_REQUEST_WEBHOOK_URL` | Convex | No | Where Convex sends new requests |
+| `CLERK_JWT_ISSUER_DOMAIN` | Convex | No | Whose sign-in tokens Convex accepts |
+| `ADMIN_EMAILS` | Convex | No | Optional. Verified emails that become admins |
+
+All but the last two go in `.env.local`, which git ignores. Convex doesn't read that file: `npm run n8n:setup` copies the signing secrets and webhook address across, and you set the last two with `npx convex env set`.
+
+## Architecture
+
+```mermaid
+flowchart LR
+  browser[Browser] -->|signs in| clerk[Clerk]
+  browser -->|queries and mutations with a Clerk token| convex[(Convex)]
+  next[Next.js] -->|pages| browser
+  convex -->|signed webhook, secret A| n8n[n8n]
+  n8n -->|signed calls, secret B| convex
+  n8n -->|email| mailpit[Mailpit]
+```
+
+| Folder | What's in it |
+| --- | --- |
+| `convex/` | Schema, access rules, loan steps, outbox and the HTTP endpoints for n8n |
+| `src/` | Pages and components. They show data but never decide who may see it |
+| `n8n/` | The workflows, exported without credentials |
+| `scripts/setup-n8n.mjs` | Installs the workflows and copies the secrets |
+
+A loan moves through one table of allowed steps, and anything else is refused:
+
+```mermaid
+stateDiagram-v2
+  [*] --> requested
+  requested --> approved
+  requested --> declined
+  requested --> cancelled
+  approved --> active: picked up
+  approved --> cancelled
+  active --> returned
+```
+
+Two approved or active loans of the same tool can't overlap. That's checked when the owner approves, in the same transaction, so two approvals at once can't both succeed. Dates are UTC days and the last day counts.
+
+## Security decisions
+
+- **Convex decides access, not the UI.** Every function works out who is calling from the Clerk token. Owner, borrower and role are never accepted from the browser. `src/proxy.ts` only keeps signed-out visitors off the app pages.
+- **Errors don't give records away.** "Doesn't exist", "was removed" and "isn't yours" get the same answer.
+- **Admins can't be made from the browser.** The role comes from `ADMIN_EMAILS`, matched against verified emails only, or from a command that isn't callable by clients.
+- **Calls between Convex and n8n are signed both ways.** The signature is an HMAC-SHA256 over the time, method, path and exact body, with a different secret for each direction. Calls more than 5 minutes old are refused.
+- **Replaying a call does nothing new.** n8n has to claim a key in Convex before it sends an email, and a finished key can't be claimed again.
+- **Local services stay local.** n8n and Mailpit only listen on `127.0.0.1`.
+
+The access rule for every function is listed in [CLAUDE.md](CLAUDE.md#access-control).
+
+## What data goes where
+
+| Who sees it | What they get |
+| --- | --- |
+| Signed-out visitors | Names and categories of available tools |
+| Signed-in neighbours | Also condition, description, status, and whether the lender is trusted. Not who the lender is |
+| Tool owner | The borrower's first name and dates. No email address |
+| Borrower | Their own requests: tool, dates and status |
+| Admin | Full names on tools and loans. No email addresses |
+| n8n, for a request | What the owner's email needs, and nothing else |
+| n8n, for reminders | Loan id, borrower's first name and email, tool and due date |
+
+n8n deletes past runs after 3 days, because they contain names and email addresses. Failed runs are recorded in Convex without the error message, for the same reason.
 
 ## How a loan request reaches the owner
 
@@ -110,10 +207,28 @@ docker compose --env-file .env.local start mailpit
 
 n8n doesn't run error workflows for runs you start by hand in the editor.
 
-## Checks
+## Testing
+
+```bash
+npm run test:once
+```
 
 ```bash
 npm run typecheck
-npm run test:once
+```
+
+```bash
 npm run lint
 ```
+
+The tests run the real Convex functions in memory. Most cover what must not work: editing someone else's tool, approving your own request, reading another person's loans, calling admin functions as a normal user, skipping a loan step, and sending n8n calls with a bad signature, an old timestamp or a changed body.
+
+The workflows themselves aren't covered by automated tests. I checked them by hand against the pinned n8n version: running the same reminders repeatedly, using a broken address, stopping the mail server, and killing n8n in the middle of a send.
+
+## Known limits
+
+- An owner or borrower can get one duplicate email if n8n crashes between sending it and saying so.
+- Lists show at most 100 loans, and 100 tools per status. There's no paging yet.
+- The admin page only lists lenders who have a tool on the board.
+- The app doesn't share contact details, so neighbours have to arrange the handover themselves.
+- There are no rate limits. [Going to production](docs/production.md) covers that and the rest of what a real launch needs.

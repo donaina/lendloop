@@ -58,7 +58,8 @@ Helpers: `requireUser(ctx)` (Clerk identity -> users row, or throw) and `require
 | loans.listMine (query) | signed-in | only loans where borrowerId is the caller; tool name, dates, status |
 | loans.listIncoming (query) | signed-in | only loans where ownerId is the caller; borrower first name only, no email |
 | loans.activity (query) | loan's borrower or owner | "done" and "failed" events: kind and time only, no raw error detail |
-| admin.listAllLoans / admin.setTrustedLender | admin | requireAdmin |
+| admin.listAllLoans / admin.listTools (queries) | admin | requireAdmin; names but no emails |
+| admin.setTrustedLender | admin | requireAdmin |
 | outbox.listDead / outbox.requeue (internal) | CLI or dashboard only | not callable from the client; only dead rows can be requeued |
 | HTTP /n8n/overdue, /n8n/claim, /n8n/reminder-status, /n8n/event | n8n | HMAC + timestamp, no user session |
 
