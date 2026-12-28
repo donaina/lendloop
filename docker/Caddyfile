@@ -1,0 +1,22 @@
+# The only part of n8n the internet can reach: loan requests from Convex.
+# The editor, its API and everything else get a 404.
+{
+	admin off
+	auto_https off
+}
+
+:8080 {
+	@loanRequest {
+		method POST
+		path /webhook/lendloop-request
+	}
+	handle @loanRequest {
+		request_body {
+			max_size 64KB
+		}
+		reverse_proxy n8n:5678
+	}
+	handle {
+		respond 404
+	}
+}
