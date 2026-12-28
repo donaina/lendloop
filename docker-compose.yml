@@ -13,6 +13,8 @@ services:
       TZ: UTC
       N8N_WEBHOOK_URL: http://localhost:5678/
       N8N_DIAGNOSTICS_ENABLED: "false"
+      # Lets the error workflow write failures to the container log.
+      CODE_ENABLE_STDOUT: "true"
       # Past runs hold names and email addresses, so keep them for 3 days only.
       EXECUTIONS_DATA_PRUNE: "true"
       EXECUTIONS_DATA_MAX_AGE: "72"

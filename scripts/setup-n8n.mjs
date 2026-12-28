@@ -12,8 +12,14 @@ const SHARED = [
   "N8N_OUTBOUND_SECRET",
   "N8N_INBOUND_SECRET",
 ];
-// The signed call comes first: the others use it, so it must be live already.
-const WORKFLOWS = ["signed-convex-call", "request-notification"];
+// In this order, because each one needs those before it to be live already.
+const WORKFLOWS = [
+  "signed-convex-call",
+  "error-alert",
+  "request-notification",
+  "send-reminder",
+  "overdue-reminders",
+];
 
 function fail(message) {
   console.error(message);
