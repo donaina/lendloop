@@ -7,7 +7,7 @@ const messages = {
   // One answer for "doesn't exist", "was removed" and "isn't yours".
   UNAVAILABLE: "That isn't available. It may have been removed.",
   INVALID_INPUT: "Check the details: a required field is empty or too long.",
-  INVALID_DATES: "Choose a start date from today on, and an end date after it.",
+  INVALID_DATES: "Choose a first day from today on, and a last day that isn't before it.",
   DATES_TAKEN: "Those dates overlap a loan that's already approved.",
   ALREADY_REQUESTED:
     "You've already asked for this tool on some of those dates.",
