@@ -9,7 +9,7 @@ export default function AppLayout({ children }: { children: ReactNode }) {
     <>
       <header className="border-b">
         <div className="mx-auto flex w-full max-w-5xl flex-wrap items-center gap-x-8 gap-y-1 px-6 py-3">
-          <Link href="/" className="font-semibold">
+          <Link href="/" className="text-xl font-bold tracking-tight text-primary">
             LendLoop
           </Link>
           <div className="order-last w-full min-w-0 sm:order-none sm:w-auto sm:flex-1">

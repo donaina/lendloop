@@ -11,12 +11,8 @@ import {
   PageHeader,
 } from "@/components/list-state";
 import { RequestDialog } from "@/components/request-dialog";
-import { Badge } from "@/components/ui/badge";
-import {
-  categoryLabels,
-  type ToolCategory,
-  toolStatusLabels,
-} from "@/lib/labels";
+import { ToolSummary } from "@/components/tool-summary";
+import type { ToolCategory } from "@/lib/labels";
 import { api } from "../../convex/_generated/api";
 
 export function ToolsBoard() {
@@ -61,23 +57,9 @@ export function ToolsBoard() {
                 )
               }
             >
-              <div className="flex flex-wrap items-center gap-2">
-                <h2 className="font-medium">{tool.name}</h2>
-                <Badge
-                  variant={tool.status === "available" ? "default" : "outline"}
-                >
-                  {toolStatusLabels[tool.status]}
-                </Badge>
-                {tool.ownerTrusted && (
-                  <Badge variant="secondary">Trusted Lender</Badge>
-                )}
-              </div>
-              <p className="text-sm text-muted-foreground">
-                {categoryLabels[tool.category]}. Condition: {tool.condition}
-              </p>
-              {tool.description && (
-                <p className="text-sm">{tool.description}</p>
-              )}
+              <ToolSummary {...tool} detail={`Condition: ${tool.condition}`}>
+                {tool.description && <p>{tool.description}</p>}
+              </ToolSummary>
             </ListRow>
           ))}
         </List>

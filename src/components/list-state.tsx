@@ -11,9 +11,9 @@ import { Skeleton } from "@/components/ui/skeleton";
 export function ListLoading() {
   return (
     <div role="status" aria-label="Loading" className="space-y-3">
-      <Skeleton className="h-20" />
-      <Skeleton className="h-20" />
-      <Skeleton className="h-20" />
+      <Skeleton className="h-24" />
+      <Skeleton className="h-24" />
+      <Skeleton className="h-24" />
     </div>
   );
 }
@@ -36,10 +36,20 @@ export function ListEmpty(props: {
 
 export function PageHeader(props: { title: string; children?: ReactNode }) {
   return (
-    <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
-      <h1 className="text-2xl font-semibold tracking-tight">{props.title}</h1>
+    <div className="mb-6 flex min-h-10 flex-wrap items-center justify-between gap-3">
+      <h1 className="text-3xl font-bold tracking-tight">{props.title}</h1>
       {props.children}
     </div>
+  );
+}
+
+/** Groups a list under its own heading. */
+export function ListSection(props: { title: string; children: ReactNode }) {
+  return (
+    <section className="mt-10 space-y-4 first-of-type:mt-0">
+      <h2 className="text-xl font-semibold">{props.title}</h2>
+      {props.children}
+    </section>
   );
 }
 

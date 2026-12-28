@@ -1,30 +1,46 @@
 "use client";
 
 import { useQuery } from "convex/react";
-import { ListEmpty, ListLoading } from "@/components/list-state";
-import { categoryLabels } from "@/lib/labels";
+import { ToolShape } from "@/components/tool-shape";
+import { categories, categoryLabels } from "@/lib/labels";
 import { api } from "../../convex/_generated/api";
 
+/** The shadow board. With nothing to show, only the outlines are left. */
 export function PublicTools() {
   const tools = useQuery(api.tools.listPublic);
-  if (tools === undefined) return <ListLoading />;
-  if (tools.length === 0) {
+
+  if (!tools?.length) {
     return (
-      <ListEmpty
-        title="Nothing available right now"
-        description="Sign in to list the first tool."
-      />
+      <div className="space-y-8">
+        <p role="status" className="text-lg">
+          {tools === undefined
+            ? "Fetching the tools…"
+            : "Every tool is out right now. Sign in to add one."}
+        </p>
+        <div className="flex flex-wrap gap-8 text-white/60">
+          {categories.map((category) => (
+            <ToolShape
+              key={category}
+              category={category}
+              isOut
+              className="size-20"
+            />
+          ))}
+        </div>
+      </div>
     );
   }
   return (
-    <ul className="divide-y rounded-lg border">
+    <ul className="grid grid-cols-2 gap-x-6 gap-y-12 sm:grid-cols-3 lg:grid-cols-4">
       {tools.map((tool, index) => (
         // The public query leaves out ids on purpose.
-        <li key={index} className="flex justify-between gap-4 p-4">
-          <span className="min-w-0 break-words font-medium">{tool.name}</span>
-          <span className="shrink-0 text-muted-foreground">
-            {categoryLabels[tool.category]}
-          </span>
+        <li key={index} className="min-w-0 break-words">
+          <ToolShape
+            category={tool.category}
+            className="mb-4 size-20 text-marker sm:size-24"
+          />
+          <p className="text-lg leading-tight font-semibold">{tool.name}</p>
+          <p className="text-white/85">{categoryLabels[tool.category]}</p>
         </li>
       ))}
     </ul>
