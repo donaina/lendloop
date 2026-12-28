@@ -54,6 +54,15 @@ export function formatAgo(time: number, now: number): string {
   return relativeFormat.format(-Math.floor(hours / 24), "day");
 }
 
+/** Out past its last day. Days are UTC, as they are on the server. */
+export function isOverdue(
+  loan: { status: LoanStatus; endDate: string },
+  now: number,
+): boolean {
+  const today = new Date(now).toISOString().slice(0, 10);
+  return loan.status === "active" && loan.endDate < today;
+}
+
 const dayFormat = new Intl.DateTimeFormat("en-GB", {
   day: "numeric",
   month: "short",

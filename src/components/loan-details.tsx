@@ -1,29 +1,39 @@
+"use client";
+
+import { useState } from "react";
 import { Badge } from "@/components/ui/badge";
-import { formatRange, type LoanStatus, loanStatusLabels } from "@/lib/labels";
+import {
+  formatRange,
+  isOverdue,
+  type LoanStatus,
+  loanStatusLabels,
+} from "@/lib/labels";
 
 export function LoanDetails(props: {
   toolName: string;
   startDate: string;
   endDate: string;
   status: LoanStatus;
-  /** Set on the owner's side, where the borrower's name is shown. */
-  borrower?: string;
+  /** Who else is on the loan, shown before the dates. */
+  people?: string;
+  /** Set on the owner's side, where a new request needs an answer. */
+  isOwner?: boolean;
 }) {
   const statusLabel =
-    props.borrower && props.status === "requested"
+    props.isOwner && props.status === "requested"
       ? "Waiting for you"
       : loanStatusLabels[props.status];
+  const [now] = useState(() => Date.now());
   const isOpen = props.status === "approved" || props.status === "active";
   return (
     <>
       <div className="flex flex-wrap items-center gap-2">
-        <h2 className="font-medium">{props.toolName}</h2>
-        <Badge variant={isOpen ? "default" : "outline"}>
-          {statusLabel}
-        </Badge>
+        <h3 className="text-lg leading-tight font-semibold">{props.toolName}</h3>
+        <Badge variant={isOpen ? "default" : "outline"}>{statusLabel}</Badge>
+        {isOverdue(props, now) && <Badge variant="destructive">Overdue</Badge>}
       </div>
-      <p className="text-sm text-muted-foreground">
-        {props.borrower && `${props.borrower}, `}
+      <p className="text-muted-foreground">
+        {props.people && `${props.people}, `}
         {formatRange(props.startDate, props.endDate)}
       </p>
     </>

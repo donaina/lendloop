@@ -10,9 +10,8 @@ import {
   PageHeader,
 } from "@/components/list-state";
 import { ToolDialog } from "@/components/tool-dialog";
-import { Badge } from "@/components/ui/badge";
+import { ToolSummary } from "@/components/tool-summary";
 import { Button } from "@/components/ui/button";
-import { categoryLabels, toolStatusLabels } from "@/lib/labels";
 import { useAction } from "@/lib/use-action";
 import { api } from "../../convex/_generated/api";
 
@@ -61,17 +60,7 @@ export function MyListings() {
                 </>
               }
             >
-              <div className="flex flex-wrap items-center gap-2">
-                <h2 className="font-medium">{tool.name}</h2>
-                <Badge
-                  variant={tool.status === "available" ? "default" : "outline"}
-                >
-                  {toolStatusLabels[tool.status]}
-                </Badge>
-              </div>
-              <p className="text-sm text-muted-foreground">
-                {categoryLabels[tool.category]}. Condition: {tool.condition}
-              </p>
+              <ToolSummary {...tool} detail={`Condition: ${tool.condition}`} />
             </ListRow>
           ))}
         </List>

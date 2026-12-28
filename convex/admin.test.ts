@@ -28,7 +28,7 @@ async function scene() {
     endDate: "2099-01-12",
   });
   const ownerId = (await t.run((ctx) => ctx.db.get("tools", toolId)))!.ownerId;
-  return { t, ada, ben, root, loanId, ownerId };
+  return { t, ada, ben, root, toolId, loanId, ownerId };
 }
 
 describe("admin functions", () => {
@@ -40,6 +40,8 @@ describe("admin functions", () => {
     await expect(ada.query(api.admin.listAllLoans)).rejects.toThrow(
       "FORBIDDEN",
     );
+    await expect(t.query(api.admin.listTools)).rejects.toThrow("NOT_SIGNED_IN");
+    await expect(ada.query(api.admin.listTools)).rejects.toThrow("FORBIDDEN");
     const change = { userId: ownerId, trusted: true };
     await expect(
       t.mutation(api.admin.setTrustedLender, change),
@@ -52,7 +54,7 @@ describe("admin functions", () => {
   });
 
   it("list every loan without emails", async () => {
-    const { root, loanId, ownerId } = await scene();
+    const { root, loanId } = await scene();
     expect(await root.query(api.admin.listAllLoans)).toEqual([
       {
         _id: loanId,
@@ -60,10 +62,26 @@ describe("admin functions", () => {
         startDate: "2099-01-10",
         endDate: "2099-01-12",
         status: "requested",
+        ownerName: "Ada Obi",
+        borrowerName: "Ben Cole",
+      },
+    ]);
+  });
+
+  it("list every listed tool with its owner, without emails", async () => {
+    const { t, ada, root, toolId, ownerId } = await scene();
+    const removed = await addTool(ada, { name: "Rake" });
+    await root.mutation(api.tools.remove, { toolId: removed });
+    await t.run((ctx) => ctx.db.patch("tools", toolId, { status: "on_loan" }));
+    expect(await root.query(api.admin.listTools)).toEqual([
+      {
+        _id: toolId,
+        name: "Cordless drill",
+        category: "power_tools",
+        status: "on_loan",
         ownerId,
         ownerName: "Ada Obi",
         ownerTrusted: false,
-        borrowerName: "Ben Cole",
       },
     ]);
   });

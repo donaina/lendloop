@@ -35,7 +35,7 @@ export function IncomingRequests() {
         <List>
           {loans.map((loan) => (
             <ListRow key={loan._id} actions={<LoanActions loan={loan} />}>
-              <LoanDetails {...loan} borrower={loan.borrowerFirstName} />
+              <LoanDetails {...loan} people={loan.borrowerFirstName} isOwner />
               <LoanActivity loanId={loan._id} />
             </ListRow>
           ))}
