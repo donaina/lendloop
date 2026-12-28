@@ -29,7 +29,6 @@ export default defineSchema({
     createdAt: v.number(),
   })
     .index("by_owner", ["ownerId"])
-    .index("by_category_status", ["category", "status"])
     .index("by_status_category", ["status", "category"]),
 
   loans: defineTable({
@@ -43,7 +42,7 @@ export default defineSchema({
     decidedAt: v.optional(v.number()),
     returnedAt: v.optional(v.number()),
   })
-    .index("by_tool", ["toolId"])
+    .index("by_tool_status", ["toolId", "status"])
     .index("by_borrower", ["borrowerId"])
     .index("by_owner", ["ownerId"])
     .index("by_status_endDate", ["status", "endDate"]),

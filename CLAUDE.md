@@ -22,8 +22,8 @@ Neighbourhood tool-lending board. Graded on: code structure, security-minded thi
 | Table | Key fields | Indexes |
 | --- | --- | --- |
 | users | clerkId, email, name, role ("user" or "admin"), trustedLender | by_clerkId |
-| tools | ownerId, name, category (literal union), condition, description, status ("available", "on_loan", "removed"), createdAt | by_owner, by_category_status, by_status_category |
-| loans | toolId, ownerId, borrowerId, startDate, endDate (ISO dates), status ("requested", "approved", "declined", "active", "returned", "cancelled"), decidedAt, returnedAt | by_tool, by_borrower, by_owner, by_status_endDate |
+| tools | ownerId, name, category (literal union), condition, description, status ("available", "on_loan", "removed"), createdAt | by_owner, by_status_category |
+| loans | toolId, ownerId, borrowerId, startDate, endDate (ISO dates), status ("requested", "approved", "declined", "active", "returned", "cancelled"), decidedAt, returnedAt | by_tool_status, by_borrower, by_owner, by_status_endDate |
 | automationEvents | loanId (optional: a workflow can fail before it reaches a loan), kind ("request_notified", "reminder_sent", "failed"), status ("claimed", "done"), claimedAt, idempotencyKey, detail, createdAt | by_idempotencyKey, by_loan |
 | webhookOutbox | loanId, event, payload, attempts, nextAttemptAt, status ("pending", "sent", "dead"), lastError | by_status_nextAttemptAt |
 
@@ -35,7 +35,7 @@ Neighbourhood tool-lending board. Graded on: code structure, security-minded thi
   - active -> returned
 - Date overlap with approved/active loans decides whether a tool can be booked. Tool `status` is for display: `markPickedUp` sets "on_loan", `markReturned` sets "available". An "on_loan" tool can still be requested for later dates.
 - Removing a tool is a soft delete (status "removed"). Block it while a loan is approved or active; decline pending requests in the same mutation.
-- Dates are UTC calendar days and `endDate` is inclusive. A loan is overdue when it is "active" and `endDate` is before today in UTC.
+- Dates are UTC calendar days and `endDate` is inclusive. A loan is overdue when it is "active" and `endDate` is before today in UTC. An overdue tool is still out, so it blocks today as well.
 
 ## Access control
 Helpers: `requireUser(ctx)` (Clerk identity -> users row, or throw) and `requireAdmin(ctx)`.
@@ -51,8 +51,8 @@ Helpers: `requireUser(ctx)` (Clerk identity -> users row, or throw) and `require
 | tools.create | signed-in | ownerId from identity |
 | tools.update / tools.remove | owner (remove: or admin) | ownership or admin |
 | loans.request | signed-in, not owner | tool not removed, valid dates (not in the past), no overlap |
-| loans.approve / loans.decline | tool owner | status is "requested" |
-| loans.markPickedUp | tool owner | status is "approved", startDate reached, tool is "available" |
+| loans.approve / loans.decline | tool owner | status is "requested"; approve also rechecks overlap and rejects dates that have passed |
+| loans.markPickedUp | tool owner | status is "approved", startDate reached, endDate not passed, tool is "available" |
 | loans.markReturned | tool owner | status is "active" |
 | loans.cancel | borrower, or tool owner once approved | borrower: "requested" or "approved"; owner: "approved" |
 | loans.listMine (query) | signed-in | only loans where borrowerId is the caller; tool name, dates, status |
