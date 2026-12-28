@@ -44,6 +44,8 @@ Helpers: `requireUser(ctx)` (Clerk identity -> users row, or throw) and `require
 | --- | --- | --- |
 | tools.listPublic (query) | anyone | returns only name + category of available tools |
 | users.syncCurrent | signed-in | identity from Clerk; creates or updates only the caller's row |
+| users.current (query) | anyone | caller's own name and role only; null when signed out or not synced |
+| users.setRole (internal) | CLI or dashboard only | not callable from the client; sync never removes the admin role, so demote here |
 | tools.list (query) | signed-in | status + condition + owner's trustedLender flag; no owner personal data |
 | tools.listMine (query) | signed-in | only tools where ownerId is the caller |
 | tools.create | signed-in | ownerId from identity |

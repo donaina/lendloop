@@ -9,8 +9,9 @@
     "lint": "eslint",
     "test": "vitest",
     "test:once": "vitest run",
-    "typecheck": "tsc --noEmit",
-    "dev:convex": "convex dev"
+    "typecheck": "next typegen && tsc --noEmit",
+    "dev:convex": "convex dev",
+    "n8n": "docker compose --env-file .env.local up -d"
   },
   "dependencies": {
     "@clerk/nextjs": "^7.15.3",
