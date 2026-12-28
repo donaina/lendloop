@@ -1,6 +1,7 @@
 import { httpRouter } from "convex/server";
 import { internal } from "./_generated/api";
 import { type ActionCtx, env, httpAction } from "./_generated/server";
+import { todayUtc } from "./lib/dates";
 import { SIGNATURE_HEADER, verifyRequest } from "./lib/signing";
 
 const http = httpRouter();
@@ -27,11 +28,17 @@ const fromN8n = (
     return await handler(ctx, body);
   });
 
-/** The `key` from a JSON body, or null if the body is anything else. */
-function readKey(body: string): string | null {
+/** The JSON body's text fields, or null if it isn't an object with a key. */
+function readFields(body: string) {
   try {
-    const key: unknown = JSON.parse(body)?.key;
-    return typeof key === "string" ? key : null;
+    const parsed: unknown = JSON.parse(body);
+    if (typeof parsed !== "object" || parsed === null) return null;
+    const fields = new Map(Object.entries(parsed));
+    const text = (name: string) => {
+      const value: unknown = fields.get(name);
+      return typeof value === "string" ? value : "";
+    };
+    return text("key") === "" ? null : { key: text("key"), text };
   } catch {
     return null;
   }
@@ -39,26 +46,73 @@ function readKey(body: string): string | null {
 
 const badRequest = () => answer(400, { error: "Bad request" });
 
+async function markSent(
+  ctx: ActionCtx,
+  key: string,
+  kind: "request_notified" | "reminder_sent",
+) {
+  const result = await ctx.runMutation(internal.automation.complete, {
+    key,
+    kind,
+  });
+  if (result === "invalid") return badRequest();
+  return answer(result === "done" ? 200 : 409, { result });
+}
+
+http.route({
+  path: "/n8n/overdue",
+  method: "GET",
+  handler: fromN8n(async (ctx) => {
+    // n8n builds reminder keys from runDate, so both sides agree on the day.
+    const runDate = todayUtc();
+    const loans = await ctx.runQuery(internal.automation.overdue, {
+      today: runDate,
+    });
+    return Response.json({ runDate, loans });
+  }),
+});
+
 http.route({
   path: "/n8n/claim",
   method: "POST",
   handler: fromN8n(async (ctx, body) => {
-    const key = readKey(body);
-    if (key === null) return badRequest();
-    const result = await ctx.runMutation(internal.automation.claim, { key });
+    const fields = readFields(body);
+    if (fields === null) return badRequest();
+    const result = await ctx.runMutation(internal.automation.claim, {
+      key: fields.key,
+    });
     return result === "invalid" ? badRequest() : answer(200, { result });
   }),
 });
 
 http.route({
+  path: "/n8n/reminder-status",
+  method: "POST",
+  handler: fromN8n(async (ctx, body) => {
+    const fields = readFields(body);
+    if (fields === null) return badRequest();
+    return await markSent(ctx, fields.key, "reminder_sent");
+  }),
+});
+
+/** A request notification that was sent, or any workflow run that failed. */
+http.route({
   path: "/n8n/event",
   method: "POST",
   handler: fromN8n(async (ctx, body) => {
-    const key = readKey(body);
-    if (key === null) return badRequest();
-    const result = await ctx.runMutation(internal.automation.complete, { key });
-    if (result === "invalid") return badRequest();
-    return answer(result === "done" ? 200 : 409, { result });
+    const fields = readFields(body);
+    if (fields === null) return badRequest();
+    const { key, text } = fields;
+    if (!key.startsWith("failed:")) {
+      return await markSent(ctx, key, "request_notified");
+    }
+    const result = await ctx.runMutation(internal.automation.recordFailure, {
+      key,
+      loanId: text("loanId"),
+      // Names only. The error message stays in n8n: it can hold an address.
+      detail: `${text("workflow")} > ${text("node")}`,
+    });
+    return result === "invalid" ? badRequest() : answer(200, { result });
   }),
 });
 
