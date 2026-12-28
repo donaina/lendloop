@@ -31,6 +31,29 @@ export const loanStatusLabels: Record<LoanStatus, string> = {
   cancelled: "Cancelled",
 };
 
+export const activityLabels: Record<
+  Doc<"automationEvents">["kind"],
+  string
+> = {
+  request_notified: "Owner emailed about this request",
+  reminder_sent: "Reminder sent",
+  failed: "An automatic email had a problem",
+};
+
+const relativeFormat = new Intl.RelativeTimeFormat("en-GB", {
+  numeric: "auto",
+});
+
+/** "just now", "5 minutes ago", "2 days ago" */
+export function formatAgo(time: number, now: number): string {
+  const minutes = Math.floor(Math.max(0, now - time) / 60_000);
+  if (minutes < 1) return "just now";
+  if (minutes < 60) return relativeFormat.format(-minutes, "minute");
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return relativeFormat.format(-hours, "hour");
+  return relativeFormat.format(-Math.floor(hours / 24), "day");
+}
+
 const dayFormat = new Intl.DateTimeFormat("en-GB", {
   day: "numeric",
   month: "short",

@@ -10,6 +10,7 @@ import {
   ListRow,
   PageHeader,
 } from "@/components/list-state";
+import { LoanActivity } from "@/components/loan-activity";
 import { LoanDetails } from "@/components/loan-details";
 import { Button } from "@/components/ui/button";
 import { useAction } from "@/lib/use-action";
@@ -35,6 +36,7 @@ export function IncomingRequests() {
           {loans.map((loan) => (
             <ListRow key={loan._id} actions={<LoanActions loan={loan} />}>
               <LoanDetails {...loan} borrower={loan.borrowerFirstName} />
+              <LoanActivity loanId={loan._id} />
             </ListRow>
           ))}
         </List>
