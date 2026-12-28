@@ -81,7 +81,11 @@ Needs Node 22.12+ and Docker.
 | http://localhost:5678 | n8n. The first visit asks you to create a local owner account |
 | http://localhost:8025 | Mailpit, which catches every email n8n sends. Nothing leaves your machine |
 
-**Different Convex address:** the workflows call `http://host.docker.internal:3211`. To use a tunnel or another host, change `CONVEX_SITE_URL` in `n8n/signed-convex-call.json` and run the setup again.
+**Different Convex address:** the workflows call `http://host.docker.internal:3211`. To use another one, set `N8N_CONVEX_SITE_URL` in `.env.local` and run the n8n setup again.
+
+**Real emails:** Mailpit is the default. To send with [Resend](https://resend.com) instead, verify a domain there, set `RESEND_API_KEY`, `EMAIL_FROM` and `EMAIL_ALERTS_TO` in `.env.local`, and run the n8n setup again. The key is stored in n8n's encrypted credentials.
+
+**Putting it online:** see [docs/deploy.md](docs/deploy.md).
 
 ## Environment variables
 
@@ -96,6 +100,10 @@ Needs Node 22.12+ and Docker.
 | `N8N_OUTBOUND_SECRET` | Convex, n8n | Yes | Signs calls from Convex to n8n |
 | `N8N_INBOUND_SECRET` | Convex, n8n | Yes | Signs calls from n8n to Convex |
 | `N8N_REQUEST_WEBHOOK_URL` | Convex | No | Where Convex sends new requests |
+| `N8N_CONVEX_SITE_URL` | n8n setup | No | Optional. Where n8n finds Convex, if not on this machine |
+| `RESEND_API_KEY` | n8n | Yes | Optional. Sends real emails instead of using Mailpit |
+| `EMAIL_FROM` | n8n | No | Needed with Resend. The sender, on your verified domain |
+| `EMAIL_ALERTS_TO` | n8n | No | Needed with Resend. Who hears about failed workflows |
 | `CLERK_JWT_ISSUER_DOMAIN` | Convex | No | Whose sign-in tokens Convex accepts |
 | `ADMIN_EMAILS` | Convex | No | Optional. Verified emails that become admins |
 
@@ -142,7 +150,7 @@ Two approved or active loans of the same tool can't overlap. That's checked when
 - **Admins can't be made from the browser.** The role comes from `ADMIN_EMAILS`, matched against verified emails only, or from a command that isn't callable by clients.
 - **Calls between Convex and n8n are signed both ways.** The signature is an HMAC-SHA256 over the time, method, path and exact body, with a different secret for each direction. Calls more than 5 minutes old are refused.
 - **Replaying a call does nothing new.** n8n has to claim a key in Convex before it sends an email, and a finished key can't be claimed again.
-- **Local services stay local.** n8n and Mailpit only listen on `127.0.0.1`.
+- **Local services stay local.** n8n and Mailpit only listen on `127.0.0.1`. For a hosted demo, a small gateway lets the internet reach n8n's one webhook and nothing else.
 
 The access rule for every function is listed in [CLAUDE.md](CLAUDE.md#access-control).
 
@@ -187,7 +195,7 @@ Each morning at 08:00 UTC, n8n asks Convex for loans past their last day and ema
 
 ## When a workflow fails
 
-The error workflow writes the workflow, node, run and loan to the container log, emails an alert to Mailpit, and records a `failed` event in Convex. The people on the loan see that an automatic email had a problem, but not the details. If the mail server is what broke, the log line and the Convex record still go through.
+The error workflow writes the workflow, node, run and loan to the container log, emails an alert, and records a `failed` event in Convex. The people on the loan see that an automatic email had a problem, but not the details. If the mail server is what broke, the log line and the Convex record still go through.
 
 The workflow and node are also kept in Convex. The full error message stays in n8n, because it can contain an email address.
 

@@ -7,7 +7,7 @@ LendLoop runs on one machine today. This is what I'd change before real neighbou
 - **Secrets:** keep them in a secret manager, such as AWS Secrets Manager or Doppler, with separate values per environment. Rotate the signing secrets on a schedule. To do that without dropped calls, let the receiver accept the old and new secret for a short time. `v1=` in the signature header leaves room for it.
 - **Hosting:** cloud Convex, a hosted Next.js app and a Clerk production instance. n8n needs a public HTTPS address for its webhook only. Keep the editor behind a VPN or single sign-on.
 - **n8n:** use queue mode with Postgres and Redis, so one crashed worker doesn't stop every workflow. Back up the database and `N8N_ENCRYPTION_KEY` separately, because each is useless without the other.
-- **Email:** replace Mailpit with a real provider, and set up SPF, DKIM and DMARC. If the provider accepts an idempotency key, pass ours along. That closes the last gap for duplicate emails.
+- **Email:** use Resend, which the n8n setup already supports, and set up SPF, DKIM and DMARC. Pass our idempotency key along, which would close the last gap for duplicate emails. n8n's email step can't send the header that needs, so those steps would call Resend's API instead.
 - **Rate limits:** limit loan requests, new listings and sign-in syncs per person, and calls to the `/n8n/*` endpoints.
 - **CI:** run the type check, lint, tests, build and a secret scan on every pull request, and block merging when one fails.
 
