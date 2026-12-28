@@ -12,7 +12,8 @@
     "typecheck": "next typegen && tsc --noEmit",
     "dev:convex": "convex dev",
     "n8n": "docker compose --env-file .env.local up -d",
-    "n8n:setup": "node scripts/setup-n8n.mjs"
+    "n8n:setup": "node scripts/setup-n8n.mjs",
+    "n8n:tunnel": "docker compose --env-file .env.local --profile tunnel up -d"
   },
   "dependencies": {
     "@clerk/nextjs": "^7.15.3",

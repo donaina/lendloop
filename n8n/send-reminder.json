@@ -184,7 +184,7 @@
       "credentials": {
         "smtp": {
           "id": "lendloopMailpit0",
-          "name": "LendLoop mail (Mailpit)"
+          "name": "LendLoop mail"
         }
       },
       "retryOnFail": true,

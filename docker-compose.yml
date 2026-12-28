@@ -36,5 +36,23 @@ services:
     ports:
       - "127.0.0.1:8025:8025"
 
+  # Only for a hosted demo: npm run n8n:tunnel. Lets cloud Convex reach n8n's
+  # webhook, and nothing else, through a temporary public address.
+  gateway:
+    image: caddy:2.11.9-alpine
+    profiles: ["tunnel"]
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8088:8080"
+    volumes:
+      - ./docker/Caddyfile:/etc/caddy/Caddyfile:ro
+
+  tunnel:
+    image: cloudflare/cloudflared:2026.12.2
+    profiles: ["tunnel"]
+    restart: unless-stopped
+    depends_on: [gateway]
+    command: tunnel --no-autoupdate --url http://gateway:8080
+
 volumes:
   n8n_data:

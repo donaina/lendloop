@@ -1,4 +1,5 @@
 // Starts n8n and gets it ready for LendLoop: npm run n8n:setup
+// For the production Convex deployment: npm run n8n:setup -- --prod
 //
 // Copies the signing secrets from .env.local to Convex and to n8n credentials,
 // then imports and publishes the workflows in n8n/. Safe to run again, and
@@ -6,12 +7,15 @@
 // made to these workflows in the n8n editor.
 import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
+import { mailSettings, prepareWorkflows } from "./n8n-config.mjs";
 
 const SHARED = [
   "N8N_REQUEST_WEBHOOK_URL",
   "N8N_OUTBOUND_SECRET",
   "N8N_INBOUND_SECRET",
 ];
+// The setup talks to n8n directly, even when Convex goes through a tunnel.
+const LOCAL_WEBHOOK_URL = "http://127.0.0.1:5678/webhook/lendloop-request";
 // In this order, because each one needs those before it to be live already.
 const WORKFLOWS = [
   "signed-convex-call",
@@ -67,15 +71,34 @@ const missing = [...SHARED, "N8N_ENCRYPTION_KEY"].filter(
   (name) => !process.env[name],
 );
 if (missing.length > 0) fail(`Set these in .env.local: ${missing.join(", ")}`);
-const { N8N_OUTBOUND_SECRET, N8N_INBOUND_SECRET, N8N_REQUEST_WEBHOOK_URL } =
-  process.env;
+const { N8N_OUTBOUND_SECRET, N8N_INBOUND_SECRET } = process.env;
 if (N8N_OUTBOUND_SECRET === N8N_INBOUND_SECRET) {
   fail("Use a different secret for each direction.");
 }
 
-console.log("Copying settings to Convex...");
+const production = process.argv.includes("--prod");
+if (production && !process.env.N8N_CONVEX_SITE_URL) {
+  fail("Set N8N_CONVEX_SITE_URL in .env.local to use --prod.");
+}
+// Check every setting before changing anything.
+let mail;
+let workflow;
+try {
+  mail = mailSettings(process.env);
+  workflow = prepareWorkflows(
+    WORKFLOWS.map((name) =>
+      JSON.parse(readFileSync(`n8n/${name}.json`, "utf8")),
+    ),
+    process.env,
+  );
+} catch (error) {
+  fail(error.message);
+}
+
+console.log(`Copying settings to ${production ? "production " : ""}Convex...`);
 for (const name of SHARED) {
-  run("npx", ["convex", "env", "set", name], process.env[name]);
+  const target = production ? ["--prod"] : [];
+  run("npx", ["convex", "env", "set", ...target, name], process.env[name]);
 }
 
 console.log("Importing credentials and workflows into n8n...");
@@ -94,14 +117,11 @@ const credentials = [
   },
   {
     id: "lendloopMailpit0",
-    name: "LendLoop mail (Mailpit)",
+    name: "LendLoop mail",
     type: "smtp",
-    data: { host: "mailpit", port: 1025, secure: false, disableStartTls: true },
+    data: mail.credential,
   },
 ];
-const workflow = WORKFLOWS.map((name) =>
-  JSON.parse(readFileSync(`n8n/${name}.json`, "utf8")),
-);
 // A new n8n creates its database and encryption key the first time the server
 // starts, and the import needs both.
 compose(["up", "-d", "--wait", "n8n"]);
@@ -127,11 +147,12 @@ compose(["up", "-d", "--wait"]);
 let status;
 for (let attempt = 0; attempt < 15 && status !== 401; attempt++) {
   if (attempt > 0) await new Promise((resolve) => setTimeout(resolve, 1000));
-  status = await fetch(N8N_REQUEST_WEBHOOK_URL, { method: "POST", body: "{}" })
+  status = await fetch(LOCAL_WEBHOOK_URL, { method: "POST", body: "{}" })
     .then((response) => response.status)
     .catch(() => "no answer");
 }
 if (status !== 401) {
   fail(`The webhook should reject unsigned calls with 401, but gave: ${status}`);
 }
-console.log("Ready. n8n: http://localhost:5678  Mail: http://localhost:8025");
+const inbox = mail.from ? "sent with Resend" : "http://localhost:8025";
+console.log(`Ready. n8n: http://localhost:5678  Mail: ${inbox}`);
