@@ -1,0 +1,149 @@
+{
+  "id": "lendloopSignedCall",
+  "name": "LendLoop: Signed call to Convex",
+  "nodes": [
+    {
+      "id": "00000001-0000-4000-8000-200000000000",
+      "name": "When called",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "inputSource": "workflowInputs",
+        "workflowInputs": {
+          "values": [
+            {
+              "name": "method",
+              "type": "string"
+            },
+            {
+              "name": "path",
+              "type": "string"
+            },
+            {
+              "name": "body",
+              "type": "string"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "00000002-0000-4000-8000-200000000000",
+      "name": "Build signed text",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        0
+      ],
+      "parameters": {
+        "jsCode": "// The only place that knows where Convex is.\nconst CONVEX_SITE_URL = 'http://host.docker.internal:3211';\n\nconst { method, path, body } = $input.first().json;\nconst timestamp = Math.floor(Date.now() / 1000);\nreturn [{\n  json: {\n    method,\n    body,\n    timestamp,\n    url: CONVEX_SITE_URL + path,\n    signedText: `${timestamp}.${method}.${path}.${body}`,\n  },\n}];"
+      }
+    },
+    {
+      "id": "00000003-0000-4000-8000-200000000000",
+      "name": "Sign",
+      "type": "n8n-nodes-base.crypto",
+      "typeVersion": 2,
+      "position": [
+        440,
+        0
+      ],
+      "parameters": {
+        "action": "hmac",
+        "type": "SHA256",
+        "value": "={{ $json.signedText }}",
+        "dataPropertyName": "signature",
+        "encoding": "hex"
+      },
+      "credentials": {
+        "crypto": {
+          "id": "lendloopInbound0",
+          "name": "LendLoop inbound secret (n8n to Convex)"
+        }
+      }
+    },
+    {
+      "id": "00000004-0000-4000-8000-200000000000",
+      "name": "Call Convex",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        660,
+        0
+      ],
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 1000,
+      "parameters": {
+        "method": "={{ $json.method }}",
+        "url": "={{ $json.url }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-LendLoop-Signature",
+              "value": "=t={{ $json.timestamp }},v1={{ $json.signature }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "application/json",
+        "body": "={{ $json.body }}",
+        "options": {
+          "timeout": 5000,
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          }
+        }
+      }
+    }
+  ],
+  "connections": {
+    "When called": {
+      "main": [
+        [
+          {
+            "node": "Build signed text",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build signed text": {
+      "main": [
+        [
+          {
+            "node": "Sign",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sign": {
+      "main": [
+        [
+          {
+            "node": "Call Convex",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "UTC"
+  },
+  "active": false
+}

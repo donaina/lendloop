@@ -1,4 +1,5 @@
-# Start with: npm run n8n   (reads N8N_ENCRYPTION_KEY from .env.local)
+# First time: npm run n8n:setup. After that: npm run n8n.
+# Both read N8N_ENCRYPTION_KEY from .env.local.
 services:
   n8n:
     image: n8nio/n8n:3.7.6
@@ -10,18 +11,28 @@ services:
       N8N_ENCRYPTION_KEY: ${N8N_ENCRYPTION_KEY:?Set N8N_ENCRYPTION_KEY in .env.local}
       GENERIC_TIMEZONE: UTC
       TZ: UTC
-      WEBHOOK_URL: http://localhost:5678/
+      N8N_WEBHOOK_URL: http://localhost:5678/
       N8N_DIAGNOSTICS_ENABLED: "false"
+      # Past runs hold names and email addresses, so keep them for 3 days only.
+      EXECUTIONS_DATA_PRUNE: "true"
+      EXECUTIONS_DATA_MAX_AGE: "72"
     extra_hosts:
       # Lets workflows call the local Convex backend on the host machine.
       - "host.docker.internal:host-gateway"
     volumes:
       - n8n_data:/home/node/.n8n
     healthcheck:
-      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:5678/healthz || exit 1"]
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:5678/healthz/readiness || exit 1"]
       interval: 10s
       timeout: 5s
       retries: 12
+
+  # Catches every email n8n sends. Nothing leaves this machine.
+  mailpit:
+    image: axllent/mailpit:v1.35.1
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8025:8025"
 
 volumes:
   n8n_data:
