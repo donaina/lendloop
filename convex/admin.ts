@@ -2,7 +2,7 @@ import { v } from "convex/values";
 import { mutation, query } from "./_generated/server";
 import { requireAdmin } from "./lib/auth";
 import { appError } from "./lib/errors";
-import { loanStatus } from "./lib/validators";
+import { loanStatus, toolCategory, toolStatus } from "./lib/validators";
 
 const LIST_LIMIT = 100;
 
@@ -15,9 +15,7 @@ export const listAllLoans = query({
       startDate: v.string(),
       endDate: v.string(),
       status: loanStatus,
-      ownerId: v.id("users"),
       ownerName: v.string(),
-      ownerTrusted: v.boolean(),
       borrowerName: v.string(),
     }),
   ),
@@ -37,10 +35,49 @@ export const listAllLoans = query({
           startDate: loan.startDate,
           endDate: loan.endDate,
           status: loan.status,
-          ownerId: loan.ownerId,
+          ownerName: owner?.name ?? "Unknown",
+          borrowerName: borrower?.name ?? "Unknown",
+        };
+      }),
+    );
+  },
+});
+
+/** Every tool on the board, for removing listings and marking lenders. */
+export const listTools = query({
+  args: {},
+  returns: v.array(
+    v.object({
+      _id: v.id("tools"),
+      name: v.string(),
+      category: toolCategory,
+      status: toolStatus,
+      ownerId: v.id("users"),
+      ownerName: v.string(),
+      ownerTrusted: v.boolean(),
+    }),
+  ),
+  handler: async (ctx) => {
+    await requireAdmin(ctx);
+    const [available, onLoan] = await Promise.all(
+      (["available", "on_loan"] as const).map((status) =>
+        ctx.db
+          .query("tools")
+          .withIndex("by_status_category", (q) => q.eq("status", status))
+          .take(LIST_LIMIT),
+      ),
+    );
+    return await Promise.all(
+      [...available, ...onLoan].map(async (tool) => {
+        const owner = await ctx.db.get("users", tool.ownerId);
+        return {
+          _id: tool._id,
+          name: tool.name,
+          category: tool.category,
+          status: tool.status,
+          ownerId: tool.ownerId,
           ownerName: owner?.name ?? "Unknown",
           ownerTrusted: owner?.trustedLender ?? false,
-          borrowerName: borrower?.name ?? "Unknown",
         };
       }),
     );
