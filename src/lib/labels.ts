@@ -35,7 +35,7 @@ export const activityLabels: Record<
   Doc<"automationEvents">["kind"],
   string
 > = {
-  request_notified: "Owner emailed about this request",
+  request_notified: "Request email sent",
   reminder_sent: "Reminder sent",
   failed: "An automatic email had a problem",
 };
