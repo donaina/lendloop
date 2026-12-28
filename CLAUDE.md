@@ -71,11 +71,11 @@ Signature header: `X-LendLoop-Signature: t=<unix seconds>,v1=<hex HMAC-SHA256 of
 - Secret A (`N8N_OUTBOUND_SECRET`): Convex -> n8n.
 - Secret B (`N8N_INBOUND_SECRET`): n8n -> Convex.
 
-The key alone tells Convex the loan and the kind of event, so `/n8n/claim` and `/n8n/event` take only `{ "key" }`.
+The key alone tells Convex the loan and the kind of event, so `/n8n/claim`, `/n8n/reminder-status` and `/n8n/event` take only `{ "key" }`. A "failed" event also sends `workflow`, `node` and `loanId`.
 
 Claim before send: n8n POSTs the key to `/n8n/claim`, and Convex answers from one atomic mutation:
 - "claimed": the key is new, or an earlier claim is over 10 minutes old and not done. Send, then post back to mark it "done".
-- "done": already sent. Skip and return success.
+- "done": already sent, or no longer needed (the owner has answered, or the tool is back). Skip and return success.
 - "in_progress": another run holds the claim. Don't send; return an error so the caller retries.
 
 A crash between sending and marking "done" can still cause one duplicate after the claim expires. Accept this and say so in the README.
@@ -84,8 +84,8 @@ The sender schedules its next retry before each attempt, because Convex never re
 
 Workflows (exported to `/n8n/*.json`, credentials stripped; `npm run n8n:setup` installs them). All calls to Convex go through one sub-workflow, `signed-convex-call.json`. Emails go to Mailpit, a local mail catcher:
 1. **Request notification**: loan mutation writes a `webhookOutbox` row in the same transaction; a scheduled action signs and POSTs it, backoff 1/5/25/125 min between attempts, "dead" after 5 attempts. n8n verifies, claims `request_notified:<loanId>`, sends a mock notification (log/Discord/email), then posts to `/n8n/event`. It responds with success only once the event is recorded.
-2. **Overdue reminders** (daily schedule): signed GET `/n8n/overdue` returns only loanId, borrower first name, borrower email, tool name, due date. For each loan, claim `reminder:<loanId>:<YYYY-MM-DD>` (UTC run date), send the reminder, then POST to `/n8n/reminder-status` to mark it "done".
-3. **Error workflow**: set on both flows; logs workflow, node and execution id, alerts the mock channel, posts a "failed" event to Convex (key `failed:<executionId>`, `loanId` if known). It does not run for manual executions, so test it with active workflows.
+2. **Overdue reminders** (08:00 UTC, with catch-up runs at 10:00 and 12:00): signed GET `/n8n/overdue` returns `runDate` and, per loan, only loanId, borrower first name, borrower email, tool name, due date. Each loan runs in its own sub-workflow, `send-reminder.json`, so one failure doesn't stop the rest: claim `reminder:<loanId>:<runDate>`, send the reminder, then POST to `/n8n/reminder-status` to mark it "done".
+3. **Error workflow**: set on both flows and `send-reminder.json`; logs workflow, node and execution id, alerts the mock channel, posts a "failed" event to Convex (key `failed:<executionId>`, `loanId` if known). Failing nodes route to a "Fail with loan id" node, which passes the loan in the error's metadata. Don't put it in the message: n8n rewrites messages that contain common error codes. It does not run for manual executions, so test it with active workflows.
 
 ## Pages
 | Route | Who | Shows |
