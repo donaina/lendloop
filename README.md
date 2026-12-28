@@ -61,6 +61,8 @@ Needs Node 22.12+ and Docker.
 | http://localhost:5678 | n8n. The first visit asks you to create a local owner account |
 | http://localhost:8025 | Mailpit, which catches every email n8n sends. Nothing leaves your machine |
 
+**Different Convex address:** the workflows call `http://host.docker.internal:3211`. To use a tunnel or another host, change `CONVEX_SITE_URL` in `n8n/signed-convex-call.json` and run the setup again.
+
 ## How a loan request reaches the owner
 
 1. `loans.request` saves the loan and a `webhookOutbox` row in one transaction.
@@ -78,9 +80,35 @@ npx convex run outbox:listDead
 npx convex run outbox:requeue '{"outboxId":"<id>"}'
 ```
 
+Sometimes there is nothing left to send, because the owner answered the request before the email went out. n8n is told so and skips it.
+
 **Known limit:** if n8n crashes after sending the email but before telling Convex, the owner can get one duplicate. The claim expires after 10 minutes, so a later attempt sends again. The alternative is risking no email at all.
 
-**Different Convex address:** the workflows call `http://host.docker.internal:3211`. To use a tunnel or another host, change `CONVEX_SITE_URL` in `n8n/signed-convex-call.json` and run the setup again.
+## Overdue reminders
+
+Each morning at 08:00 UTC, n8n asks Convex for loans past their last day and emails each borrower. The key `reminder:<loanId>:<date>` allows one reminder per loan per day, so the extra runs at 10:00 and 12:00 only send what the first run missed. Each reminder is its own n8n run, so one bad address doesn't stop the rest.
+
+## When a workflow fails
+
+The error workflow writes the workflow, node, run and loan to the container log, emails an alert to Mailpit, and records a `failed` event in Convex. The people on the loan see that an automatic email had a problem, but not the details. If the mail server is what broke, the log line and the Convex record still go through.
+
+The workflow and node are also kept in Convex. The full error message stays in n8n, because it can contain an email address.
+
+To see it happen, stop the mail server, request a tool in the app, then look at the log:
+
+```bash
+docker compose --env-file .env.local stop mailpit
+```
+
+```bash
+docker compose --env-file .env.local logs n8n --since 5m
+```
+
+```bash
+docker compose --env-file .env.local start mailpit
+```
+
+n8n doesn't run error workflows for runs you start by hand in the editor.
 
 ## Checks
 

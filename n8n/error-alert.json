@@ -1,0 +1,159 @@
+{
+  "id": "lendloopErrorAlert",
+  "name": "LendLoop: Error alert",
+  "nodes": [
+    {
+      "id": "00000001-0000-4000-8000-500000000000",
+      "name": "When a workflow fails",
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "00000002-0000-4000-8000-500000000000",
+      "name": "Describe failure",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        0
+      ],
+      "parameters": {
+        "jsCode": "const { execution, trigger, workflow } = $input.first().json;\nconst error = (execution ?? trigger)?.error;\n// Set by the \"Fail with loan id\" nodes. Other failures don't have it.\nconst { loanId = '', step, reason } = error?.context?.metadata ?? {};\n\nconst failure = {\n  workflow: workflow.name,\n  node: step || execution?.lastNodeExecuted || 'trigger',\n  // A trigger that fails to start has no execution of its own.\n  executionId: String(execution?.id ?? `trigger-${Date.now()}`),\n  loanId,\n};\n// Goes to the container log. The reason stays out: it can hold an address.\nconsole.log('LendLoop workflow failed', JSON.stringify(failure));\n\nreturn [{\n  json: {\n    ...failure,\n    reason: reason || error?.message || 'no message',\n    url: execution?.url ?? 'none',\n    report: JSON.stringify({\n      key: `failed:${failure.executionId}`,\n      loanId,\n      workflow: failure.workflow,\n      node: failure.node,\n    }),\n  },\n}];"
+      }
+    },
+    {
+      "id": "00000003-0000-4000-8000-500000000000",
+      "name": "Alert the team",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        440,
+        0
+      ],
+      "credentials": {
+        "smtp": {
+          "id": "lendloopMailpit0",
+          "name": "LendLoop mail (Mailpit)"
+        }
+      },
+      "onError": "continueRegularOutput",
+      "notes": "Mail may be what's broken, so carry on and still tell Convex.",
+      "notesInFlow": true,
+      "parameters": {
+        "fromEmail": "LendLoop <notices@lendloop.test>",
+        "toEmail": "ops@lendloop.test",
+        "subject": "=Workflow failed: {{ $json.workflow }}",
+        "emailFormat": "text",
+        "text": "=Workflow: {{ $json.workflow }}\nNode: {{ $json.node }}\nExecution: {{ $json.executionId }}\nLoan: {{ $json.loanId || 'unknown' }}\nError: {{ $json.reason }}\n\n{{ $json.url }}",
+        "options": {
+          "appendAttribution": false
+        }
+      }
+    },
+    {
+      "id": "00000004-0000-4000-8000-500000000000",
+      "name": "Tell Convex",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [
+        660,
+        0
+      ],
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "lendloopSignedCall"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "method": "POST",
+            "path": "/n8n/event",
+            "body": "={{ $('Describe failure').first().json.report }}"
+          },
+          "matchingColumns": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": true,
+          "schema": [
+            {
+              "id": "method",
+              "displayName": "method",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "path",
+              "displayName": "path",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "body",
+              "displayName": "body",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            }
+          ]
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      }
+    }
+  ],
+  "connections": {
+    "When a workflow fails": {
+      "main": [
+        [
+          {
+            "node": "Describe failure",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Describe failure": {
+      "main": [
+        [
+          {
+            "node": "Alert the team",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Alert the team": {
+      "main": [
+        [
+          {
+            "node": "Tell Convex",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "UTC"
+  },
+  "active": false
+}

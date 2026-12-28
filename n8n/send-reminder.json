@@ -1,0 +1,386 @@
+{
+  "id": "lendloopSendReminder",
+  "name": "LendLoop: Send one reminder",
+  "nodes": [
+    {
+      "id": "00000001-0000-4000-8000-300000000000",
+      "name": "When called",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "inputSource": "workflowInputs",
+        "workflowInputs": {
+          "values": [
+            {
+              "name": "loanId",
+              "type": "string"
+            },
+            {
+              "name": "runDate",
+              "type": "string"
+            },
+            {
+              "name": "borrowerFirstName",
+              "type": "string"
+            },
+            {
+              "name": "borrowerEmail",
+              "type": "string"
+            },
+            {
+              "name": "toolName",
+              "type": "string"
+            },
+            {
+              "name": "dueDate",
+              "type": "string"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "00000002-0000-4000-8000-300000000000",
+      "name": "Claim",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [
+        220,
+        0
+      ],
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "lendloopSignedCall"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "method": "POST",
+            "path": "/n8n/claim",
+            "body": "={{ JSON.stringify({ key: 'reminder:' + $('When called').first().json.loanId + ':' + $('When called').first().json.runDate }) }}"
+          },
+          "matchingColumns": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": true,
+          "schema": [
+            {
+              "id": "method",
+              "displayName": "method",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "path",
+              "displayName": "path",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "body",
+              "displayName": "body",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            }
+          ]
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "id": "00000003-0000-4000-8000-300000000000",
+      "name": "Claim result",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        440,
+        0
+      ],
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "id": "claimed",
+                    "leftValue": "={{ $json.result }}",
+                    "rightValue": "claimed",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ]
+              },
+              "renameOutput": true,
+              "outputKey": "claimed"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "id": "done",
+                    "leftValue": "={{ $json.result }}",
+                    "rightValue": "done",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ]
+              },
+              "renameOutput": true,
+              "outputKey": "done"
+            }
+          ]
+        },
+        "options": {
+          "fallbackOutput": "extra",
+          "renameFallbackOutput": "in progress"
+        }
+      }
+    },
+    {
+      "id": "00000004-0000-4000-8000-300000000000",
+      "name": "Email the borrower",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        660,
+        -200
+      ],
+      "credentials": {
+        "smtp": {
+          "id": "lendloopMailpit0",
+          "name": "LendLoop mail (Mailpit)"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "onError": "continueErrorOutput",
+      "parameters": {
+        "fromEmail": "LendLoop <notices@lendloop.test>",
+        "toEmail": "={{ $('When called').first().json.borrowerEmail }}",
+        "subject": "=Please return the {{ $('When called').first().json.toolName }}",
+        "emailFormat": "text",
+        "text": "=Hi {{ $('When called').first().json.borrowerFirstName }},\n\nThe {{ $('When called').first().json.toolName }} you borrowed was due back on {{ $('When called').first().json.dueDate }}. Please return it as soon as you can.\n\nAlready returned it? Ask the owner to mark it as returned in LendLoop.",
+        "options": {
+          "appendAttribution": false
+        }
+      }
+    },
+    {
+      "id": "00000005-0000-4000-8000-300000000000",
+      "name": "Record as sent",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [
+        880,
+        -200
+      ],
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "lendloopSignedCall"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "method": "POST",
+            "path": "/n8n/reminder-status",
+            "body": "={{ JSON.stringify({ key: 'reminder:' + $('When called').first().json.loanId + ':' + $('When called').first().json.runDate }) }}"
+          },
+          "matchingColumns": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": true,
+          "schema": [
+            {
+              "id": "method",
+              "displayName": "method",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "path",
+              "displayName": "path",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "body",
+              "displayName": "body",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            }
+          ]
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "id": "00000006-0000-4000-8000-300000000000",
+      "name": "Nothing to send",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        660,
+        0
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "00000007-0000-4000-8000-300000000000",
+      "name": "Fail with loan id",
+      "type": "n8n-nodes-base.stopAndError",
+      "typeVersion": 1,
+      "position": [
+        1100,
+        200
+      ],
+      "notes": "The error workflow reads loanId, step and reason from the error's metadata.",
+      "notesInFlow": true,
+      "parameters": {
+        "errorType": "errorObject",
+        "errorObject": "={{ JSON.stringify({ message: $prevNode.name + ' failed', loanId: $('When called').first().json.loanId, step: $prevNode.name, reason: String($json.error?.message ?? $json.error ?? $json.result ?? 'no message') }) }}"
+      }
+    }
+  ],
+  "connections": {
+    "When called": {
+      "main": [
+        [
+          {
+            "node": "Claim",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Claim": {
+      "main": [
+        [
+          {
+            "node": "Claim result",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Fail with loan id",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Claim result": {
+      "main": [
+        [
+          {
+            "node": "Email the borrower",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Nothing to send",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Fail with loan id",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Email the borrower": {
+      "main": [
+        [
+          {
+            "node": "Record as sent",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Fail with loan id",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Record as sent": {
+      "main": [
+        [],
+        [
+          {
+            "node": "Fail with loan id",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "UTC",
+    "errorWorkflow": "lendloopErrorAlert"
+  },
+  "active": false
+}

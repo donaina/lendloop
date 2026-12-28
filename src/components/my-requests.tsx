@@ -10,6 +10,7 @@ import {
   ListRow,
   PageHeader,
 } from "@/components/list-state";
+import { LoanActivity } from "@/components/loan-activity";
 import { LoanDetails } from "@/components/loan-details";
 import { Button } from "@/components/ui/button";
 import { useAction } from "@/lib/use-action";
@@ -59,6 +60,7 @@ export function MyRequests() {
               }
             >
               <LoanDetails {...loan} />
+              <LoanActivity loanId={loan._id} />
             </ListRow>
           ))}
         </List>

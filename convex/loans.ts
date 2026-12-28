@@ -193,7 +193,7 @@ export const listIncoming = query({
   },
 });
 
-/** What automation did for a loan. Leaves out raw error detail. */
+/** What automation did for a loan, latest first. Leaves out raw error detail. */
 export const activity = query({
   args: { loanId: v.id("loans") },
   returns: v.array(v.object({ kind: automationKind, createdAt: v.number() })),
@@ -206,6 +206,7 @@ export const activity = query({
       .take(LIST_LIMIT);
     return events
       .filter((event) => event.status === "done" || event.kind === "failed")
-      .map(({ kind, createdAt }) => ({ kind, createdAt }));
+      .map(({ kind, createdAt }) => ({ kind, createdAt }))
+      .sort((a, b) => b.createdAt - a.createdAt);
   },
 });
