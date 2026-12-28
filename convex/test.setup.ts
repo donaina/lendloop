@@ -4,5 +4,5 @@ export const modules = import.meta.glob([
   "./**/*.js",
   "!./**/*.d.ts",
   "!./**/*.test.ts",
-  "!./test.setup.ts",
+  "!./test.*.ts",
 ]);
